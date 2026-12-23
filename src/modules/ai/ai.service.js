@@ -11,18 +11,31 @@ async function callGemini(systemInstruction, userPrompt) {
   if (!apiKey) {
     throw new AppError(503, 'The AI assistant is not configured yet. Add GEMINI_API_KEY to server/.env.');
   }
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-  let response;
-  try {
-    response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+  const request = (modelName) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemInstruction }] },
         contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        generationConfig: { temperature: 0.7, maxOutputTokens: 700 },
+        // Gemini 3.x thinking tokens count against maxOutputTokens, so keep
+        // thinking low and the ceiling generous or answers come back empty.
+        generationConfig: {
+          maxOutputTokens: 4096,
+          thinkingConfig: { thinkingLevel: 'low' },
+        },
       }),
     });
+  let response;
+  try {
+    response = await request(model);
+    // A mistyped GEMINI_MODEL on the host should not kill the assistant:
+    // fall back to the default model once when Gemini says "not found".
+    if (response.status === 404 && model !== 'gemini-3.8-flash') {
+      console.error(`Gemini model "${model}" not found; retrying with gemini-3.8-flash`);
+      response = await request('gemini-3.8-flash');
+    }
   } catch (err) {
     throw new AppError(502, 'Could not reach the AI service. Please try again.');
   }
@@ -30,6 +43,10 @@ async function callGemini(systemInstruction, userPrompt) {
     throw new AppError(503, 'The AI assistant has reached its free-tier limit for now. Please try again a little later.');
   }
   if (!response.ok) {
+    // Log Gemini's own error (status + message, never the key) so host logs
+    // show e.g. "API key not valid" instead of a bare 502.
+    const detail = await response.text().catch(() => '');
+    console.error(`Gemini request failed: ${response.status} ${detail.slice(0, 300)}`);
     throw new AppError(502, 'The AI assistant could not answer right now. Please try again.');
   }
   const data = await response.json();
