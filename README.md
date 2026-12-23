@@ -2,8 +2,8 @@
 
 Express modular API for **KrishiHaat**, the farm-to-home harvest pre-order platform.
 
-- **Live API:** TODO — add your deployed server URL here (health check: `/api/health`)
-- **Client repo:** TODO — link your KrishiHaat client GitHub repository
+- **Live API:** https://krishi-server.onrender.com
+- **Client repo:** https://github.com/radhshahmat91/krishi-client
 
 ## Test accounts (after `npm run seed`)
 
