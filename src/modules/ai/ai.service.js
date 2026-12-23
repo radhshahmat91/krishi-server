@@ -26,6 +26,7 @@ async function callGemini(systemInstruction, userPrompt) {
           thinkingConfig: { thinkingLevel: 'low' },
         },
       }),
+      signal: AbortSignal.timeout(30000),
     });
   let response;
   try {
@@ -37,6 +38,7 @@ async function callGemini(systemInstruction, userPrompt) {
       response = await request('gemini-3.8-flash');
     }
   } catch (err) {
+    console.error(`Gemini request error (${model}): ${err.name} ${err.message}`);
     throw new AppError(502, 'Could not reach the AI service. Please try again.');
   }
   if (response.status === 429) {
@@ -51,7 +53,10 @@ async function callGemini(systemInstruction, userPrompt) {
   }
   const data = await response.json();
   const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
-  if (!text) throw new AppError(502, 'The AI assistant returned an empty answer. Please rephrase and try again.');
+  if (!text) {
+    console.error(`Gemini empty answer (${model}): finishReason=${data?.candidates?.[0]?.finishReason} usage=${JSON.stringify(data?.usageMetadata || {})}`);
+    throw new AppError(502, 'The AI assistant returned an empty answer. Please rephrase and try again.');
+  }
   return text;
 }
 
